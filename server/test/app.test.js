@@ -169,4 +169,58 @@ for (const [name, open, skip] of [['file store', async () => sqliteStore(':memor
     assert.equal((await call(`/api/party?name=${encodeURIComponent('DEEPA (GAYA)')}`)).data.party.bills, 2);
     assert.equal((await call('/api/party?name=ESHA')).data.party.bills, 2);
   });
+
+  test('shops named in Remarks are their own parties, and doubts can be answered', async () => {
+    const line = [['KURTI A', 1, 100]];
+    const c = await load([
+      ...bill(20, '01/06/2027', 'AGENT', 'PATNA', line, { remarks: 'LOTUS DRS (GAYA)' }),
+      ...bill(21, '02/06/2027', 'AGENT', 'PATNA', line, { remarks: 'LOTUS DRS GAYA' }),
+      ...bill(22, '03/06/2027', 'AGENT', 'PATNA', line, { remarks: 'LOTUS DRESS GAYA' }),
+      ...bill(23, '04/06/2027', 'AGENT', 'PATNA', line, { remarks: 'by hand' }),
+      ...bill(24, '05/06/2027', 'AGENT', 'PATNA', line, { remarks: 'AGENT PATNA' }),
+      ...bill(25, '06/06/2027', 'AGENT', 'PATNA', line, { remarks: 'ROSE STORE' }),
+    ]);
+    assert.deepEqual([c.remarkShops, c.remarkBills, c.toConfirm], [3, 4, 2]);
+    const rows = async () => Object.fromEntries((await call('/api/parties?q=agent')).data.rows.map((p) => [p.name, p.bills]));
+    assert.deepEqual(await rows(), { AGENT: 2, 'LOTUS DRS GAYA': 2, 'LOTUS DRESS GAYA': 1, 'ROSE STORE': 1 });
+    const { remarks } = (await call('/api/questions')).data;
+    const q = remarks.find((x) => x.text === 'LOTUS DRESS GAYA');
+    assert.deepEqual([q.open, q.similar], [true, ['LOTUS DRS GAYA']]);
+    const put = (kind, id, value) => call('/api/questions', { method: 'PUT', body: { kind, id, value } });
+    assert.equal((await put('remark', q.id, { as: 'same', name: 'NOBODY' })).status, 400);
+    assert.equal((await put('remark', 'x', { as: 'own' })).status, 404);
+    assert.equal((await put('remark', q.id, { as: 'same', name: 'LOTUS DRS GAYA' })).status, 200);
+    assert.deepEqual(await rows(), { AGENT: 2, 'LOTUS DRS GAYA': 3, 'ROSE STORE': 1 });
+    await put('remark', remarks.find((x) => x.text === 'ROSE STORE').id, { as: 'note' });
+    assert.deepEqual(await rows(), { AGENT: 3, 'LOTUS DRS GAYA': 3 });
+    await put('remark', q.id, null);
+    assert.equal((await rows())['LOTUS DRESS GAYA'], 1, 'a decision can be undone');
+  });
+
+  test('same-name and place doubts can be answered and undone', async () => {
+    const line = [['KURTI A', 1, 100]];
+    await load([...bill(30, '01/07/2027', 'FARAH', 'MADHUPUR', line, { gst: 'G9' }), ...bill(31, '02/07/2027', 'FARAH', 'MADHUPURA', line, { gst: '' })]);
+    const get = async () => (await call('/api/questions')).data;
+    const count = async () => (await call('/api/parties?q=farah')).data.rows.length;
+    const put = (kind, id, value) => call('/api/questions', { method: 'PUT', body: { kind, id, value } });
+    assert.equal(await count(), 2);
+    assert.equal((await get()).names.find((n) => n.id === 'FARAH').open, true);
+    await put('name', 'FARAH', 'different');
+    assert.equal((await get()).names.find((n) => n.id === 'FARAH').open, false);
+    await put('name', 'FARAH', 'same');
+    assert.equal(await count(), 1);
+    await put('name', 'FARAH', null);
+    await put('place', 'MADHUPUR|MADHUPURA', 'merge');
+    assert.equal(await count(), 1, 'one place makes it one shop');
+    assert.equal((await get()).places.find((p) => p.id === 'MADHUPUR|MADHUPURA').answer, 'merge');
+    await put('place', 'MADHUPUR|MADHUPURA', null);
+    assert.equal(await count(), 2);
+    // A "same as" answer must survive the chosen party being renamed by a place merge.
+    await load(bill(32, '03/07/2027', 'AGENT', 'PATNA', line, { remarks: 'FARAH SHOP' }));
+    const q = (await get()).remarks.find((x) => x.text === 'FARAH SHOP');
+    await put('remark', q.id, { as: 'same', name: 'FARAH (MADHUPURA)' });
+    await put('place', 'MADHUPUR|MADHUPURA', 'merge');
+    const rows = (await call('/api/parties?q=farah')).data.rows;
+    assert.deepEqual(rows.map((p) => [p.name, p.bills]), [['FARAH', 3]]);
+  });
 });

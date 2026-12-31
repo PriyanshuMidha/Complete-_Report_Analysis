@@ -63,6 +63,8 @@ function checksOf(c) {
   if (c.totalMismatches) list.push([false, `${plural(c.totalMismatches, 'bill')} do not equal gross + tax`, `${c.explainedByDiscount ? `Only ${num(c.explainedByDiscount)} are explained by the discount column.` : 'The discount column does not explain them.'} We use the bill amount as the sale.`]);
   if (c.parties > c.partiesWithGst) list.push([false, `${plural(c.parties - c.partiesWithGst, 'party', 'parties')} without a GST number`, 'They will be imported and matched by party name.']);
   if (c.sameName.length) list.push([true, 'Different shops with the same name are kept apart', `No GST number or place in common, so the place is added to the name: ${c.sameName.map(title).join(', ')}.`]);
+  if (c.remarkShops) list.push([true, `${plural(c.remarkShops, 'shop')} named in Remarks`, `${plural(c.remarkBills, 'bill')} will be counted under those shops, not the party the bill was made out to.`]);
+  if (c.toConfirm) list.push([false, `${plural(c.toConfirm, 'party name', 'party names')} to confirm`, 'We will ask you about them right after the import.']);
   if (c.severalGst.length) list.push([false, `${plural(c.severalGst.length, 'party', 'parties')} with more than one GST number`, `Same name and same place, so each is counted as one party: ${c.severalGst.slice(0, 5).map(title).join(', ')}.`]);
   if (c.conflicts.length) list.push([false, 'Same bill number, different details', `Bills ${c.conflicts.slice(0, 10).join(', ')} have lines with a different party, date or amount. The first line is used.`]);
   if (c.skipped) list.push([false, `${plural(c.skipped, 'row')} skipped`, 'They have no valid bill number, date or amount.']);
@@ -84,7 +86,8 @@ export function CheckFile() {
     try {
       await api(`/uploads/${id}/import`, { method: 'POST', body: { merges } });
       reloadRange();
-      navigate('/');
+      window.dispatchEvent(new Event('data-changed'));
+      navigate(c.toConfirm ? '/confirm' : '/');
     } catch (e) {
       setError(e.message);
       setBusy(false);

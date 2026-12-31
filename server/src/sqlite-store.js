@@ -1,8 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { nameParties } from './parties.js';
-import { pairsOf, placeResolver, targetRows, targetsByMonth } from './places.js';
+import { pairsOf, targetRows, targetsByMonth } from './places.js';
 
 /** Keeps data in one file on this computer. Has the same methods as the MongoDB store. */
 export function sqliteStore(file) {
@@ -19,8 +18,11 @@ export function sqliteStore(file) {
     CREATE INDEX IF NOT EXISTS lines_bill ON lines(bill_key);
     CREATE TABLE IF NOT EXISTS place_pairs (a TEXT NOT NULL, b TEXT NOT NULL, merge_into TEXT, PRIMARY KEY (a, b));
     CREATE TABLE IF NOT EXISTS targets (month TEXT NOT NULL, party TEXT NOT NULL, amount REAL NOT NULL, PRIMARY KEY (month, party));
+    CREATE TABLE IF NOT EXISTS answers (kind TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (kind, id));
   `);
 
+  // Added after the first version.
+  if (!db.prepare('PRAGMA table_info(bills)').all().some((c) => c.name === 'remarks')) db.exec("ALTER TABLE bills ADD COLUMN remarks TEXT NOT NULL DEFAULT ''");
   const all = (sql, ...args) => db.prepare(sql).all(...args);
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   const transaction = (fn) => {
@@ -57,13 +59,22 @@ export function sqliteStore(file) {
 
     uploads: async () => all('SELECT * FROM uploads ORDER BY id DESC'),
     billKeys: async () => new Set(all('SELECT key FROM bills').map((b) => b.key)),
-    decidedPairs: async () => new Set(all('SELECT a, b FROM place_pairs').map((p) => `${p.a}|${p.b}`)),
+    placePairs: async () => all('SELECT * FROM place_pairs'),
+    /** What was decided on the To confirm page, by kind and id. Saving null removes the decision. */
+    answers: async () => {
+      const out = {};
+      for (const a of all('SELECT * FROM answers')) (out[a.kind] ??= {})[a.id] = JSON.parse(a.value);
+      return out;
+    },
+    saveAnswer: async (kind, id, value) => void (value === null ? run('DELETE FROM answers WHERE kind = ? AND id = ?', kind, id) : run('INSERT OR REPLACE INTO answers VALUES (?,?,?)', kind, id, JSON.stringify(value))),
+    /** merge_into: the name to use, null to keep both, undefined to remove the decision. */
+    savePlacePair: async (a, b, mergeInto) => void (mergeInto === undefined ? run('DELETE FROM place_pairs WHERE a = ? AND b = ?', a, b) : run('INSERT OR REPLACE INTO place_pairs VALUES (?,?,?)', a, b, mergeInto)),
     /** Saves all bills or none. A bill that already exists is replaced, never added twice. */
     importBills: async (name, check, bills, decisions) => transaction(() => {
       const id = Number(run('INSERT INTO uploads (file, date_from, date_to, bills, parties, sales, uploaded_at) VALUES (?,?,?,?,?,?,?)',
         name, check.from, check.to, check.bills, check.parties, check.sales, new Date().toISOString()).lastInsertRowid);
       const del = db.prepare('DELETE FROM bills WHERE key = ?');
-      const bill = db.prepare(`INSERT INTO bills VALUES (@key,@no,@date,@party,@place,@area,@gst,@amount,@gross,@tax,@discount,${id})`);
+      const bill = db.prepare(`INSERT INTO bills VALUES (@key,@no,@date,@party,@place,@area,@gst,@amount,@gross,@tax,@discount,${id},@remarks)`);
       const line = db.prepare('INSERT INTO lines VALUES (?,?,?,?,?)');
       for (const { lines, ...b } of bills) {
         del.run(b.key);
@@ -72,18 +83,17 @@ export function sqliteStore(file) {
       }
       for (const p of pairsOf(decisions)) run('INSERT OR REPLACE INTO place_pairs VALUES (?,?,?)', p.a, p.b, p.merge_into);
     }),
-    /** All bills with their lines, with merged places and party names worked out. */
-    loadBills: async () => {
-      const resolve = placeResolver(all('SELECT * FROM place_pairs'));
+    /** All bills with their lines, exactly as uploaded. */
+    savedBills: async () => {
       const byKey = new Map();
-      for (const b of all('SELECT * FROM bills ORDER BY date, no')) byKey.set(b.key, { ...b, place: resolve(b.place), lines: [], qty: 0, value: 0 });
+      for (const b of all('SELECT * FROM bills ORDER BY date, no')) byKey.set(b.key, { ...b, lines: [], qty: 0, value: 0 });
       for (const l of db.prepare('SELECT * FROM lines ORDER BY rowid').iterate()) {
         const b = byKey.get(l.bill_key);
         b.lines.push({ item: l.item, hsn: l.hsn, qty: l.qty, rate: l.rate });
         b.qty += l.qty;
         b.value += l.qty * l.rate;
       }
-      return nameParties([...byKey.values()]);
+      return [...byKey.values()];
     },
 
     targets: async () => targetsByMonth(all('SELECT * FROM targets')),

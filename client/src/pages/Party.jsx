@@ -26,7 +26,7 @@ export default function Party() {
     <>
       <Link className="back" to="/parties"><ArrowLeft size={16} aria-hidden />All parties</Link>
       <Header title={title(name)} tag={d && <Tag status={d.party.status} />}
-        sub={d && [title(d.party.place), d.party.gst && `GST ${d.party.gst}`, `First bill ${dayYear(d.party.first)}`].filter(Boolean).join('  |  ')}>
+        sub={d && [title(d.party.place), d.party.gst && `GST ${d.party.gst}`, d.party.via.length > 0 && `Billed to ${d.party.via.map(title).join(', ')}`, `First bill ${dayYear(d.party.first)}`].filter(Boolean).join('  |  ')}>
         <DateFilter />
         <Button to={`/party/report${query({ name })}`}>PDF report</Button>
         <Button primary to={`/compare${query({ party: name })}`}>Compare</Button>
@@ -197,6 +197,8 @@ function BillDrawer({ billKey, onClose }) {
               <>
                 <h1>Bill {b.no}</h1>
                 <p className="muted"><button type="button" className="text-link" onClick={() => navigate(partyUrl(b.party))}>{title(b.party)}</button>, {dayYear(b.date)}</p>
+                {b.via && <p className="muted">Billed to {title(b.via)}</p>}
+                {b.remarks && <p className="muted">Remarks: {b.remarks}</p>}
                 <Table caption="Item lines" rows={b.lines.map((l, i) => ({ ...l, i }))} rowKey={(l) => l.i} columns={[
                   { label: 'Item', strong: 1, cell: (l) => l.item }, { label: 'HSN', cell: (l) => l.hsn }, { label: 'Pieces', num: 1, cell: (l) => num(l.qty) },
                   { label: 'Rate', num: 1, cell: (l) => inr(l.rate) }, { label: 'Amount', num: 1, cell: (l) => inr(l.qty * l.rate) },

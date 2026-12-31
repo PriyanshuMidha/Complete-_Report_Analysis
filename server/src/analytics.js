@@ -50,7 +50,7 @@ export function partyTable({ bills, asOf }) {
     const gap = daysBetween(last, asOf);
     return {
       name, ...totals(list), share: div(sum(list, (b) => b.amount), total), place: list.at(-1).place,
-      gst: list.findLast((b) => b.gst)?.gst ?? '', first: list[0].date, last, gap, status: statusOf(gap),
+      gst: list.findLast((b) => b.gst && !b.via)?.gst ?? '', via: [...new Set(list.map((b) => b.via).filter(Boolean))], first: list[0].date, last, gap, status: statusOf(gap),
     };
   });
   rows.sort((a, b) => b.sales - a.sales || a.name.localeCompare(b.name));

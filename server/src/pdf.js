@@ -64,7 +64,7 @@ export function partyReport(d, { sections, target, business }, stream) {
   header();
   put(titleCase(d.name), L, y, { font: 'semi', size: 20, width: W, ellipsis: true });
   y += 28;
-  put([titleCase(d.party.place), d.party.gst && `GST ${d.party.gst}`].filter(Boolean).join(', '), L, y, { color: MUTED });
+  put([titleCase(d.party.place), d.party.gst && `GST ${d.party.gst}`, d.party.via.length && `billed to ${d.party.via.map(titleCase).join(', ')}`].filter(Boolean).join(', '), L, y, { color: MUTED });
   y += 26;
 
   if (sections.includes('summary')) {

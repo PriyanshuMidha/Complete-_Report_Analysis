@@ -5,9 +5,10 @@ import './styles.css';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { GitCompare, LayoutDashboard, LogOut, Shirt, Target, Upload, Users } from 'lucide-react';
-import { api } from './api.js';
+import { CircleHelp, GitCompare, LayoutDashboard, LogOut, Shirt, Target, Upload, Users } from 'lucide-react';
+import { api, useApi } from './api.js';
 import { Button, DatesProvider } from './ui.jsx';
+import Confirm from './pages/Confirm.jsx';
 import Compare from './pages/Compare.jsx';
 import Items from './pages/Items.jsx';
 import Login from './pages/Login.jsx';
@@ -20,7 +21,7 @@ import { CheckFile, Uploads } from './pages/Uploads.jsx';
 
 const NAV = [
   ['/', 'Overview', LayoutDashboard], ['/parties', 'Parties', Users], ['/compare', 'Compare', GitCompare],
-  ['/items', 'Items & places', Shirt], ['/targets', 'Targets', Target], ['/uploads', 'Uploads', Upload],
+  ['/items', 'Items & places', Shirt], ['/targets', 'Targets', Target], ['/uploads', 'Uploads', Upload], ['/confirm', 'To confirm', CircleHelp],
 ];
 
 /** Active, Slowing and Quiet under Parties. Keeps the search and other filters when switching. */
@@ -34,6 +35,16 @@ function StatusLinks() {
     params.set('status', s);
     return <Link key={s} className={`sub ${s.toLowerCase()}`} aria-current={current === s ? 'page' : undefined} to={`/parties?${params}`}>{s}</Link>;
   });
+}
+
+/** How many questions are waiting for an answer. */
+function OpenCount() {
+  const { data, reload } = useApi('/questions');
+  useEffect(() => {
+    window.addEventListener('data-changed', reload);
+    return () => window.removeEventListener('data-changed', reload);
+  }, [reload]);
+  return data?.open > 0 ? <span className="badge">{data.open}<span className="hidden"> to answer</span></span> : null;
 }
 
 function App() {
@@ -65,7 +76,7 @@ function App() {
           <nav aria-label="Main">
             {NAV.map(([to, label, Icon]) => (
               <Fragment key={to}>
-                <NavLink to={to} end={to === '/'}><Icon size={18} aria-hidden />{label}</NavLink>
+                <NavLink to={to} end={to === '/'}><Icon size={18} aria-hidden />{label}{to === '/confirm' && <OpenCount />}</NavLink>
                 {to === '/parties' && <StatusLinks />}
               </Fragment>
             ))}
@@ -83,6 +94,7 @@ function App() {
             <Route path="/targets" element={<Targets />} />
             <Route path="/uploads" element={<Uploads />} />
             <Route path="/uploads/:id" element={<CheckFile />} />
+            <Route path="/confirm" element={<Confirm />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>

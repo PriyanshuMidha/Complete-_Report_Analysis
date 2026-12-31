@@ -5,6 +5,7 @@ import express from 'express';
 import multer from 'multer';
 import * as A from './analytics.js';
 import { authRoutes } from './auth.js';
+import { loadData } from './parties.js';
 import { isDate, isMonth, monthOf } from './dates.js';
 import { SECTIONS, partyReport } from './pdf.js';
 import { ReportError, checkReport, parseReport } from './report.js';
@@ -24,10 +25,11 @@ export function createApp(store, { secureCookies = false, clientDir } = {}) {
   authRoutes(app, store, { secureCookies });
 
   let cache = null;
-  const all = () => (cache ??= store.loadBills().catch((err) => {
+  const data = () => (cache ??= loadData(store).catch((err) => {
     cache = null;
     throw err;
   }));
+  const all = async () => (await data()).bills;
   const filterOf = (q) => {
     for (const k of ['from', 'to']) if (q[k] && !isDate(q[k])) throw Object.assign(new Error('That date is not valid.'), { status: 400 });
     return { from: q.from || undefined, to: q.to || undefined };
@@ -41,7 +43,7 @@ export function createApp(store, { secureCookies = false, clientDir } = {}) {
   app.post('/api/uploads', upload.single('file'), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'Choose a file first.' });
     const report = parseReport(req.file.buffer);
-    const check = checkReport(report, await store.billKeys(), await store.decidedPairs());
+    const check = checkReport(report, await store.billKeys(), new Set((await store.placePairs()).map((p) => `${p.a}|${p.b}`)), await store.answers());
     const now = Date.now();
     for (const [k, p] of pending) if (now - p.at > PENDING_MINUTES * 60000) pending.delete(k);
     while (pending.size >= 5) pending.delete(pending.keys().next().value);
@@ -94,7 +96,7 @@ export function createApp(store, { secureCookies = false, clientDir } = {}) {
     const table = A.partyTable(A.select(await all(), filterOf(req.query)));
     const find = String(q).trim().toLowerCase();
     const found = table.filter((p) =>
-      (!find || [p.name, p.place, p.gst].some((s) => s.toLowerCase().includes(find))) && (!place || p.place === place)
+      (!find || [p.name, p.place, p.gst, ...p.via].some((s) => s.toLowerCase().includes(find))) && (!place || p.place === place)
       && (!min || p.sales >= Number(min)) && (!max || p.sales < Number(max)));
     const counts = { All: found.length, Active: 0, Slowing: 0, Quiet: 0 };
     for (const p of found) counts[p.status] += 1;
@@ -102,14 +104,37 @@ export function createApp(store, { secureCookies = false, clientDir } = {}) {
     res.json({ total: table.length, places: [...new Set(table.map((p) => p.place).filter(Boolean))].sort(), counts, rows });
   });
 
+  // Questions about parties and places that a person should confirm.
+  app.get('/api/questions', async (req, res) => {
+    const { bills, questions } = await data();
+    res.json({ ...questions, parties: [...new Set(bills.map((b) => b.party))].sort() });
+  });
+  app.put('/api/questions', async (req, res) => {
+    const { kind, id, value } = req.body ?? {};
+    const { bills, questions } = await data();
+    const q = { remark: questions.remarks, name: questions.names, place: questions.places }[kind]?.find((x) => x.id === id);
+    if (!q) return res.status(404).json({ error: 'This question has changed. Reload the page.' });
+    const same = value?.as === 'same' && typeof value.name === 'string' && value.name !== q.label
+      && (bills.some((b) => b.party === value.name) || questions.remarks.some((r) => r.label === value.name));
+    const valid = value === null || (kind === 'remark' ? same || value?.as === 'own' || value?.as === 'note' : (kind === 'name' ? ['same', 'different'] : ['merge', 'separate']).includes(value));
+    if (!valid) return res.status(400).json({ error: 'Choose a party from the list.' });
+    if (kind === 'place') await store.savePlacePair(...[q.from, q.to].sort(), value === null ? undefined : value === 'merge' ? q.to : null);
+    else await store.saveAnswer(kind, id, kind === 'remark' && value ? { as: value.as, ...(same && { name: value.name, bill: bills.find((b) => b.party === value.name && !b.via)?.key ?? null }) } : value);
+    cache = null;
+    res.json({ ok: true });
+  });
+
+  const partyMissing = async (name) => ((await all()).some((b) => b.via === name)
+    ? 'Bills made out to this party name other shops in Remarks, so they are counted under those shops. Search this name on the Parties page to see them.'
+    : 'No bills for this party in these dates.');
   app.get('/api/party', async (req, res) => {
     const d = A.partyDetail(await all(), filterOf(req.query), req.query.name);
-    if (!d) return res.status(404).json({ error: 'No bills for this party in these dates.' });
+    if (!d) return res.status(404).json({ error: await partyMissing(req.query.name) });
     res.json({ ...d, target: await partyTarget(d.name, d.asOf) });
   });
   app.get('/api/party/report.pdf', async (req, res) => {
     const d = A.partyDetail(await all(), filterOf(req.query), req.query.name);
-    if (!d) return res.status(404).json({ error: 'No bills for this party in these dates.' });
+    if (!d) return res.status(404).json({ error: await partyMissing(req.query.name) });
     const sections = String(req.query.sections ?? '').split(',').filter((s) => SECTIONS.includes(s));
     res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${d.name.replace(/[^A-Za-z0-9 -]/g, '').trim() || 'party'} report.pdf"` });
     partyReport(d, { sections, target: await partyTarget(d.name, d.asOf), business: BUSINESS }, res);

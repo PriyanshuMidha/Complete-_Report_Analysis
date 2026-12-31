@@ -1,11 +1,11 @@
 // Turns a sale report workbook into bills, and checks it for problems.
-import { nameParties } from './parties.js';
+import { nameParties, similarPlaces } from './parties.js';
 import { readXlsx } from './xlsx.js';
 import { financialYear, fromExcelSerial, isDate } from './dates.js';
 
 const HEADINGS = {
   no: 'BILLNO', date: 'BILLDATE', party: 'PARTYNAME', place: 'PARTYPLACE', gst: 'GSTNUMBER', area: 'PARTYAREA',
-  amount: 'BILLAMT', discount: 'DISCOUNT', item: 'ITEM', hsn: 'HSN', qty: 'QTY', rate: 'RATE', gross: 'GROSSAMT', tax: 'TAX',
+  amount: 'BILLAMT', discount: 'DISCOUNT', item: 'ITEM', hsn: 'HSN', qty: 'QTY', rate: 'RATE', gross: 'GROSSAMT', tax: 'TAX', remarks: 'REMARKS',
 };
 const REQUIRED = ['no', 'date', 'party', 'amount', 'item', 'qty', 'rate', 'gross', 'tax'];
 
@@ -66,12 +66,13 @@ export function parseReport(buffer) {
     if (!bill) {
       bill = {
         key, no, date: day, party, place: text(get('place')).toUpperCase(), area: text(get('area')), gst: text(get('gst')).toUpperCase(),
-        amount, gross, tax, discount: number(get('discount')) ?? 0, lines: [],
+        amount, gross, tax, discount: number(get('discount')) ?? 0, remarks: text(get('remarks')), lines: [],
       };
       bills.set(key, bill);
     } else if (bill.party !== party || bill.date !== day || bill.amount !== amount) {
       conflicts.add(no);
     }
+    bill.remarks ||= text(get('remarks'));
     bill.lines.push({ item: text(get('item')) || 'No item name', hsn: text(get('hsn')), qty, rate });
     lineCount += 1;
     columnTotal += amount;
@@ -80,43 +81,8 @@ export function parseReport(buffer) {
   return { bills: [...bills.values()], lineCount, skipped, columnTotal, conflicts: [...conflicts] };
 }
 
-/** True when one edit (add, remove or change a letter) turns a into b. */
-function oneEditApart(a, b) {
-  if (Math.abs(a.length - b.length) > 1) return false;
-  let i = 0;
-  while (i < a.length && a[i] === b[i]) i += 1;
-  const [ra, rb] = [a.slice(i), b.slice(i)];
-  return ra.slice(1) === rb.slice(1) || ra === rb.slice(1) || ra.slice(1) === rb;
-}
-
-/** Pairs of place names that are probably one town. `to` is the better spelling: no digits, then more parties. */
-export function similarPlaces(bills) {
-  const parties = new Map();
-  for (const b of bills) {
-    if (!b.place) continue;
-    if (!parties.has(b.place)) parties.set(b.place, new Set());
-    parties.get(b.place).add(b.party);
-  }
-  const names = [...parties.keys()].sort();
-  const letters = (s) => s.replace(/[^A-Z]/g, '');
-  const pairs = [];
-  names.forEach((a, i) => {
-    for (const b of names.slice(i + 1)) {
-      const [x, y] = [letters(a), letters(b)];
-      if (x && (x === y || (Math.min(x.length, y.length) >= 7 && oneEditApart(x, y)))) {
-        const digits = [/\d/.test(a), /\d/.test(b)];
-        if (digits[0] && digits[1]) continue;
-        const keepA = digits[0] !== digits[1] ? digits[1] : parties.get(a).size > parties.get(b).size;
-        const [from, to] = keepA ? [b, a] : [a, b];
-        pairs.push({ from, to, fromParties: parties.get(from).size, toParties: parties.get(to).size });
-      }
-    }
-  });
-  return pairs;
-}
-
-export function checkReport({ bills: raw, lineCount, skipped, columnTotal, conflicts }, existingKeys, decidedPairs = new Set()) {
-  const bills = nameParties(raw);
+export function checkReport({ bills: raw, lineCount, skipped, columnTotal, conflicts }, existingKeys, decidedPairs = new Set(), answers = {}) {
+  const { bills, names, remarks } = nameParties(raw, answers);
   const sum = (f) => bills.reduce((t, b) => t + f(b), 0);
   const lineTotal = (b) => b.lines.reduce((t, l) => t + l.qty * l.rate, 0);
   const off = (b) => b.amount - b.gross - b.tax;
@@ -128,12 +94,14 @@ export function checkReport({ bills: raw, lineCount, skipped, columnTotal, confl
     if (hi - lo < 100000) for (let n = lo; n <= hi; n += 1) if (!nos.has(n)) gaps.push(n);
   }
   const parties = new Set(bills.map((b) => b.party));
-  const withGst = new Set(bills.filter((b) => b.gst).map((b) => b.party));
+  const withGst = new Set(bills.filter((b) => b.gst && !b.via).map((b) => b.party));
   const gsts = new Map();
-  for (const b of bills) if (b.gst) gsts.set(b.party, (gsts.get(b.party) ?? new Set()).add(b.gst));
+  for (const b of bills) if (b.gst && !b.via) gsts.set(b.party, (gsts.get(b.party) ?? new Set()).add(b.gst));
   const dates = bills.map((b) => b.date).sort();
   return {
-    sameName: [...new Set(bills.filter((b, i) => b.party.toUpperCase() !== raw[i].party.toUpperCase()).map((b) => b.party))].sort(),
+    sameName: names.filter((n) => n.answer !== 'same').flatMap((n) => n.shops.map((x) => x.label)).sort(),
+    remarkShops: new Set(bills.filter((b) => b.via).map((b) => b.party)).size, remarkBills: bills.filter((b) => b.via).length,
+    toConfirm: [...names, ...remarks].filter((q) => q.open).length,
     severalGst: [...gsts].filter(([, set]) => set.size > 1).map(([party]) => party),
     sales: sum((b) => b.amount), bills: bills.length, parties: parties.size, partiesWithGst: withGst.size,
     lines: lineCount, pieces: sum((b) => b.lines.reduce((t, l) => t + l.qty, 0)),

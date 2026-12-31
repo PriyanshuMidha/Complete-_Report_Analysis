@@ -1,6 +1,5 @@
 import { MongoClient } from 'mongodb';
-import { nameParties } from './parties.js';
-import { pairsOf, placeResolver, targetRows, targetsByMonth } from './places.js';
+import { pairsOf, targetRows, targetsByMonth } from './places.js';
 
 /** Keeps data in MongoDB. Has the same methods as the file store. Needs a replica set, which Atlas always is. */
 export async function mongoStore(uri, dbName) {
@@ -8,7 +7,7 @@ export async function mongoStore(uri, dbName) {
   await client.connect();
   const db = client.db(dbName);
   await db.command({ ping: 1 });
-  const [users, sessions, uploads, bills, pairs, targets] = ['users', 'sessions', 'uploads', 'bills', 'place_pairs', 'targets'].map((n) => db.collection(n));
+  const [users, sessions, uploads, bills, pairs, targets, answers] = ['users', 'sessions', 'uploads', 'bills', 'place_pairs', 'targets', 'answers'].map((n) => db.collection(n));
   await sessions.createIndex({ expires: 1 }, { expireAfterSeconds: 0 });
   const transaction = (fn) => client.withSession((session) => session.withTransaction(() => fn({ session })));
   const user = (u) => u && { id: u._id, email: u.email, password: u.password };
@@ -42,7 +41,24 @@ export async function mongoStore(uri, dbName) {
 
     uploads: async () => (await uploads.find().sort({ uploaded_at: -1 }).toArray()).map(({ _id, ...u }) => ({ id: String(_id), ...u })),
     billKeys: async () => new Set((await bills.find({}, { projection: { _id: 1 } }).toArray()).map((b) => b._id)),
-    decidedPairs: async () => new Set((await pairs.find().toArray()).map((p) => p._id)),
+    placePairs: () => pairs.find({}, { projection: { _id: 0 } }).toArray(),
+    /** What was decided on the To confirm page, by kind and id. Saving null removes the decision. */
+    answers: async () => {
+      const out = {};
+      for (const a of await answers.find().toArray()) (out[a.kind] ??= {})[a.id] = a.value;
+      return out;
+    },
+    saveAnswer: async (kind, id, value) => {
+      const _id = `${kind}|${id}`;
+      if (value === null) await answers.deleteOne({ _id });
+      else await answers.replaceOne({ _id }, { kind, id, value }, { upsert: true });
+    },
+    /** merge_into: the name to use, null to keep both, undefined to remove the decision. */
+    savePlacePair: async (a, b, mergeInto) => {
+      const _id = `${a}|${b}`;
+      if (mergeInto === undefined) await pairs.deleteOne({ _id });
+      else await pairs.replaceOne({ _id }, { a, b, merge_into: mergeInto }, { upsert: true });
+    },
     /** Saves all bills or none. A bill that already exists is replaced, never added twice. */
     importBills: (name, check, list, decisions) => transaction(async (o) => {
       const { insertedId } = await uploads.insertOne({
@@ -51,14 +67,13 @@ export async function mongoStore(uri, dbName) {
       await bills.bulkWrite(list.map(({ key, ...b }) => ({ replaceOne: { filter: { _id: key }, replacement: { ...b, upload_id: insertedId }, upsert: true } })), o);
       for (const p of pairsOf(decisions)) await pairs.replaceOne({ _id: `${p.a}|${p.b}` }, p, { ...o, upsert: true });
     }),
-    /** All bills with their lines, with merged places and party names worked out. */
-    loadBills: async () => {
-      const resolve = placeResolver(await pairs.find().toArray());
+    /** All bills with their lines, exactly as uploaded. */
+    savedBills: async () => {
       const list = await bills.find({}, { projection: { upload_id: 0 } }).toArray();
       list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.no - b.no));
-      return nameParties(list.map(({ _id, ...b }) => ({
-        ...b, key: _id, place: resolve(b.place), qty: b.lines.reduce((t, l) => t + l.qty, 0), value: b.lines.reduce((t, l) => t + l.qty * l.rate, 0),
-      })));
+      return list.map(({ _id, ...b }) => ({
+        remarks: '', ...b, key: _id, qty: b.lines.reduce((t, l) => t + l.qty, 0), value: b.lines.reduce((t, l) => t + l.qty * l.rate, 0),
+      }));
     },
 
     targets: async () => targetsByMonth(await targets.find().toArray()),

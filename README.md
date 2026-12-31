@@ -34,6 +34,8 @@ MongoDB starts empty: create the account and upload the report again. `MONGODB_D
 
 - **Sales** use the bill amount, once per bill, including tax. Items and prices use quantity × rate, before tax.
 - **Party**: same name with the same GST number or the same place. The same name with neither in common is a different shop, shown with its place.
+- **Shops in Remarks**: when Remarks names a shop, the bill counts under that shop, not the party it was made out to. Notes such as "by hand" are ignored.
+- **To confirm**: names and places that look alike are listed there. The owner's answers are saved and can be changed.
 - **Status**: days from the last bill to the newest bill in the data. Active up to 30, Slowing 31 to 45, Quiet over 45.
 - **Order**: bills on the same day or back-to-back days are one order.
 - **Usual gap**: middle value of the earlier gaps between orders, leaving out the latest. Needs at least 4 orders.

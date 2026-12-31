@@ -29,7 +29,7 @@ export default function Parties() {
   const toggle = (name) => setPicked((p) => (p.includes(name) ? p.filter((x) => x !== name) : [...p, name]));
   const columns = [
     { label: <span className="hidden">Select to compare</span>, cell: (p) => <label className="check"><input type="checkbox" checked={picked.includes(p.name)} disabled={!picked.includes(p.name) && picked.length >= 3} onChange={() => toggle(p.name)} /><span className="hidden">Compare {p.name}</span></label> },
-    { label: 'Party', strong: 1, cell: (p) => <Link to={partyUrl(p.name)}>{title(p.name)}</Link> },
+    { label: 'Party', strong: 1, cell: (p) => <><Link to={partyUrl(p.name)}>{title(p.name)}</Link>{p.via.length > 0 && <small className="via">Billed to {p.via.map(title).join(', ')}</small>}</> },
     { label: 'Place', cell: (p) => title(p.place) },
     { label: 'Bills', num: 1, cell: (p) => num(p.bills) },
     { label: 'Pieces', num: 1, cell: (p) => num(p.pieces) },
@@ -40,8 +40,8 @@ export default function Parties() {
     { label: 'Status', num: 1, cell: (p) => <Tag status={p.status} /> },
   ];
   const exportRows = () => downloadCsv('Parties', [
-    ['Party', 'Place', 'GST number', 'Bills', 'Pieces', 'Average bill', 'Sales', 'Last bill', 'Days since last bill', 'Status'],
-    ...rows.map((p) => [p.name, p.place, p.gst, p.bills, p.pieces, p.averageBill, p.sales, p.last, p.gap, p.status]),
+    ['Party', 'Place', 'GST number', 'Billed to', 'Bills', 'Pieces', 'Average bill', 'Sales', 'Last bill', 'Days since last bill', 'Status'],
+    ...rows.map((p) => [p.name, p.place, p.gst, p.via.join(', '), p.bills, p.pieces, p.averageBill, p.sales, p.last, p.gap, p.status]),
   ]);
   return (
     <>
