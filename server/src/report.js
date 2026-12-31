@@ -53,11 +53,12 @@ export function parseReport(buffer) {
   for (const r of rows.slice(at + 1)) {
     const get = (k) => (col[k] < 0 ? undefined : r[col[k]]);
     const party = text(get('party'));
-    if (!/[A-Za-z0-9]/.test(party)) continue; // blank, dashes or the totals row
     const no = number(get('no'));
+    const named = /[A-Za-z0-9]/.test(party);
+    if (!named && no === null) continue; // blank, dashes or the totals row
     const day = date(get('date'));
     const [amount, qty, rate, gross, tax] = ['amount', 'qty', 'rate', 'gross', 'tax'].map((k) => number(get(k)));
-    if (no === null || !day || [amount, qty, rate, gross, tax].includes(null)) {
+    if (!named || no === null || !day || [amount, qty, rate, gross, tax].includes(null)) {
       skipped += 1;
       continue;
     }
@@ -69,7 +70,8 @@ export function parseReport(buffer) {
         amount, gross, tax, discount: number(get('discount')) ?? 0, remarks: text(get('remarks')), lines: [],
       };
       bills.set(key, bill);
-    } else if (bill.party !== party || bill.date !== day || bill.amount !== amount) {
+    } else if (bill.party !== party || bill.date !== day || bill.amount !== amount || bill.gross !== gross || bill.tax !== tax
+      || bill.gst !== text(get('gst')).toUpperCase() || bill.place !== text(get('place')).toUpperCase()) {
       conflicts.add(no);
     }
     bill.remarks ||= text(get('remarks'));
@@ -82,7 +84,7 @@ export function parseReport(buffer) {
 }
 
 export function checkReport({ bills: raw, lineCount, skipped, columnTotal, conflicts }, existingKeys, decidedPairs = new Set(), answers = {}) {
-  const { bills, names, remarks } = nameParties(raw, answers);
+  const { bills, names, spellings, remarks } = nameParties(raw, answers);
   const sum = (f) => bills.reduce((t, b) => t + f(b), 0);
   const lineTotal = (b) => b.lines.reduce((t, l) => t + l.qty * l.rate, 0);
   const off = (b) => b.amount - b.gross - b.tax;
@@ -101,7 +103,7 @@ export function checkReport({ bills: raw, lineCount, skipped, columnTotal, confl
   return {
     sameName: names.filter((n) => n.answer !== 'same').flatMap((n) => n.shops.map((x) => x.label)).sort(),
     remarkShops: new Set(bills.filter((b) => b.via).map((b) => b.party)).size, remarkBills: bills.filter((b) => b.via).length,
-    toConfirm: [...names, ...remarks].filter((q) => q.open).length,
+    toConfirm: [...names, ...spellings, ...remarks].filter((q) => q.open).length,
     severalGst: [...gsts].filter(([, set]) => set.size > 1).map(([party]) => party),
     sales: sum((b) => b.amount), bills: bills.length, parties: parties.size, partiesWithGst: withGst.size,
     lines: lineCount, pieces: sum((b) => b.lines.reduce((t, l) => t + l.qty, 0)),

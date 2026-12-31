@@ -33,7 +33,7 @@ export default function Confirm() {
 }
 
 function Questions({ d, ...props }) {
-  const kinds = [['remark', d.remarks, RemarkRow], ['name', d.names, NameRow], ['place', d.places, PlaceRow]];
+  const kinds = [['remark', d.remarks, RemarkRow], ['spelling', d.spellings, SpellingRow], ['name', d.names, NameRow], ['place', d.places, PlaceRow]];
   const list = (open) => kinds.flatMap(([kind, items, Row]) => items.filter((q) => q.open === open).map((q) => <Row key={kind + q.id} q={q} parties={d.parties} {...props} />));
   const [open, done] = [list(true), list(false)];
   return (
@@ -93,6 +93,19 @@ function RemarkRow({ q, parties, save, busy }) {
           </>
         )}
       </div>
+    </li>
+  );
+}
+
+function SpellingRow({ q, save, busy }) {
+  return (
+    <li>
+      <div>
+        <b>{title(q.from)} and {title(q.to)}{q.place && `, ${title(q.place)}`}</b>
+        {q.shops.map((s) => <span className="muted" key={s.label}>{title(s.label)}: {s.gst ? `GST ${s.gst}` : 'no GST number'}, {plural(s.bills, 'bill')}, {inr(s.sales)}</span>)}
+        {q.open && <span>{q.sharedGst ? 'Both names have the same GST number.' : 'These names look alike.'} Are they the same shop? If yes, all bills go under {title(q.to)}.</span>}
+      </div>
+      <Choice label={`${q.from} and ${q.to}`} busy={busy} value={q.answer} options={[['different', 'Different shops'], ['same', 'Same shop']]} onPick={(v) => save('spelling', q.id, v)} />
     </li>
   );
 }

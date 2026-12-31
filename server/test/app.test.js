@@ -223,4 +223,27 @@ for (const [name, open, skip] of [['file store', async () => sqliteStore(':memor
     const rows = (await call('/api/parties?q=farah')).data.rows;
     assert.deepEqual(rows.map((p) => [p.name, p.bills]), [['FARAH', 3]]);
   });
+
+  test('names spelled differently in one town are asked about, and rows without a party are reported', async () => {
+    const line = [['KURTI A', 1, 100]];
+    const none = { gst: '' };
+    const c = await load([
+      ...bill(40, '01/08/2027', 'NEELAM COLLECTION', 'KODERMA', line, none), ...bill(41, '02/08/2027', 'NEELAM COLLECTION', 'KODERMA', line, none),
+      ...bill(42, '03/08/2027', 'NEELAM COLLECYION', 'KODERMA', line, none),
+      ...bill(43, '04/08/2027', 'NEELAM COLLECTIO', 'GIRIDIH', line, none),
+      ...bill(44, '05/08/2027', 'NEW NAME', 'KODERMA', line, { gst: 'G7' }), ...bill(45, '06/08/2027', 'OLD NAME', 'KODERMA', line, { gst: 'G7' }),
+      ...bill(46, '07/08/2027', '', 'KODERMA', line, none),
+    ]);
+    assert.equal(c.skipped, 1, 'a bill row without a party is reported, not dropped silently');
+    const rows = async (q) => Object.fromEntries((await call(`/api/parties?q=${q}`)).data.rows.map((p) => [p.name, p.bills]));
+    const spellings = async () => (await call('/api/questions')).data.spellings;
+    const asked = (await spellings()).filter((q) => /NEELAM|NAME/.test(q.id));
+    assert.deepEqual(asked.map((q) => [q.id, q.sharedGst, q.open]), [['NEELAM COLLECYION|NEELAM COLLECTION', false, true], ['OLD NAME|NEW NAME', true, true]]);
+    assert.deepEqual(await rows('neelam'), { 'NEELAM COLLECTION': 2, 'NEELAM COLLECYION': 1, 'NEELAM COLLECTIO': 1 });
+    const put = (value) => call('/api/questions', { method: 'PUT', body: { kind: 'spelling', id: asked[0].id, value } });
+    assert.equal((await put('same')).status, 200);
+    assert.deepEqual(await rows('neelam'), { 'NEELAM COLLECTION': 3, 'NEELAM COLLECTIO': 1 });
+    await put(null);
+    assert.equal((await rows('neelam'))['NEELAM COLLECTION'], 2, 'a decision can be undone');
+  });
 });

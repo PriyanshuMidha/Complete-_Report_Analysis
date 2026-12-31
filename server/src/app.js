@@ -112,11 +112,11 @@ export function createApp(store, { secureCookies = false, clientDir } = {}) {
   app.put('/api/questions', async (req, res) => {
     const { kind, id, value } = req.body ?? {};
     const { bills, questions } = await data();
-    const q = { remark: questions.remarks, name: questions.names, place: questions.places }[kind]?.find((x) => x.id === id);
+    const q = { remark: questions.remarks, name: questions.names, spelling: questions.spellings, place: questions.places }[kind]?.find((x) => x.id === id);
     if (!q) return res.status(404).json({ error: 'This question has changed. Reload the page.' });
     const same = value?.as === 'same' && typeof value.name === 'string' && value.name !== q.label
       && (bills.some((b) => b.party === value.name) || questions.remarks.some((r) => r.label === value.name));
-    const valid = value === null || (kind === 'remark' ? same || value?.as === 'own' || value?.as === 'note' : (kind === 'name' ? ['same', 'different'] : ['merge', 'separate']).includes(value));
+    const valid = value === null || (kind === 'remark' ? same || value?.as === 'own' || value?.as === 'note' : (kind === 'name' || kind === 'spelling' ? ['same', 'different'] : ['merge', 'separate']).includes(value));
     if (!valid) return res.status(400).json({ error: 'Choose a party from the list.' });
     if (kind === 'place') await store.savePlacePair(...[q.from, q.to].sort(), value === null ? undefined : value === 'merge' ? q.to : null);
     else await store.saveAnswer(kind, id, kind === 'remark' && value ? { as: value.as, ...(same && { name: value.name, bill: bills.find((b) => b.party === value.name && !b.via)?.key ?? null }) } : value);

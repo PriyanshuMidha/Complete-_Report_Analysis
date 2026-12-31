@@ -45,7 +45,7 @@ export function Uploads() {
           <div className="panel-head"><h2>Past uploads</h2></div>
           <Table caption="Past uploads" rows={history.data.uploads} rowKey={(u) => u.id} columns={[
             { label: 'File', strong: 1, cell: (u) => u.file }, { label: 'Bills dated', cell: (u) => `${dayYear(u.date_from)} to ${dayYear(u.date_to)}` }, { label: 'Bills', num: 1, cell: (u) => num(u.bills) },
-            { label: 'Parties', num: 1, cell: (u) => num(u.parties) }, { label: 'Sales', num: 1, cell: (u) => inr(u.sales) }, { label: 'Uploaded', num: 1, cell: (u) => new Date(u.uploaded_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) },
+            { label: 'Sales', num: 1, cell: (u) => inr(u.sales) }, { label: 'Uploaded', num: 1, cell: (u) => new Date(u.uploaded_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) },
           ]} />
         </section>
       )}
@@ -66,8 +66,8 @@ function checksOf(c) {
   if (c.remarkShops) list.push([true, `${plural(c.remarkShops, 'shop')} named in Remarks`, `${plural(c.remarkBills, 'bill')} will be counted under those shops, not the party the bill was made out to.`]);
   if (c.toConfirm) list.push([false, `${plural(c.toConfirm, 'party name', 'party names')} to confirm`, 'We will ask you about them right after the import.']);
   if (c.severalGst.length) list.push([false, `${plural(c.severalGst.length, 'party', 'parties')} with more than one GST number`, `Same name and same place, so each is counted as one party: ${c.severalGst.slice(0, 5).map(title).join(', ')}.`]);
-  if (c.conflicts.length) list.push([false, 'Same bill number, different details', `Bills ${c.conflicts.slice(0, 10).join(', ')} have lines with a different party, date or amount. The first line is used.`]);
-  if (c.skipped) list.push([false, `${plural(c.skipped, 'row')} skipped`, 'They have no valid bill number, date or amount.']);
+  if (c.conflicts.length) list.push([false, 'Same bill number, different details', `Bills ${c.conflicts.slice(0, 10).join(', ')} have lines with different party details, date or amounts. The first line is used.`]);
+  if (c.skipped) list.push([false, `${plural(c.skipped, 'row')} skipped`, 'They have no valid bill number, party name, date or amount.']);
   return list;
 }
 
