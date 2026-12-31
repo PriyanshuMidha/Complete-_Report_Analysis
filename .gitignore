@@ -1,0 +1,11 @@
+node_modules
+dist
+data
+*.xlsx
+.DS_Store
+.env
+# Holds real sales figures, so it stays on this computer.
+server/test/real-report.test.js
+*.xls
+*.csv
+*.db*

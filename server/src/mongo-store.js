@@ -1,0 +1,71 @@
+import { MongoClient } from 'mongodb';
+import { nameParties } from './parties.js';
+import { pairsOf, placeResolver, targetRows, targetsByMonth } from './places.js';
+
+/** Keeps data in MongoDB. Has the same methods as the file store. Needs a replica set, which Atlas always is. */
+export async function mongoStore(uri, dbName) {
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000, ignoreUndefined: true });
+  await client.connect();
+  const db = client.db(dbName);
+  await db.command({ ping: 1 });
+  const [users, sessions, uploads, bills, pairs, targets] = ['users', 'sessions', 'uploads', 'bills', 'place_pairs', 'targets'].map((n) => db.collection(n));
+  await sessions.createIndex({ expires: 1 }, { expireAfterSeconds: 0 });
+  const transaction = (fn) => client.withSession((session) => session.withTransaction(() => fn({ session })));
+  const user = (u) => u && { id: u._id, email: u.email, password: u.password };
+
+  return {
+    close: () => client.close(),
+
+    hasUsers: async () => (await users.findOne({}, { projection: { _id: 1 } })) !== null,
+    userByName: async (name) => user(await users.findOne({ email: name })),
+    /** Creates the owner. The fixed id means there can only ever be one. Returns null when an account already exists. */
+    createOwner: async (name, password) => {
+      try {
+        await users.insertOne({ _id: 'owner', email: name, password });
+        return 'owner';
+      } catch (err) {
+        if (err.code === 11000) return null;
+        throw err;
+      }
+    },
+    setPassword: (id, password) => transaction(async (o) => {
+      await users.updateOne({ _id: id }, { $set: { password } }, o);
+      await sessions.deleteMany({ userId: id }, o);
+    }),
+    addSession: async (token, userId, expires) => void (await sessions.insertOne({ _id: token, userId, expires: new Date(expires) })),
+    sessionUser: async (token) => {
+      const s = await sessions.findOne({ _id: token, expires: { $gt: new Date() } });
+      const u = s && (await users.findOne({ _id: s.userId }));
+      return u ? { id: u._id, email: u.email } : undefined;
+    },
+    deleteSession: async (token) => void (await sessions.deleteOne({ _id: token })),
+
+    uploads: async () => (await uploads.find().sort({ uploaded_at: -1 }).toArray()).map(({ _id, ...u }) => ({ id: String(_id), ...u })),
+    billKeys: async () => new Set((await bills.find({}, { projection: { _id: 1 } }).toArray()).map((b) => b._id)),
+    decidedPairs: async () => new Set((await pairs.find().toArray()).map((p) => p._id)),
+    /** Saves all bills or none. A bill that already exists is replaced, never added twice. */
+    importBills: (name, check, list, decisions) => transaction(async (o) => {
+      const { insertedId } = await uploads.insertOne({
+        file: name, date_from: check.from, date_to: check.to, bills: check.bills, parties: check.parties, sales: check.sales, uploaded_at: new Date().toISOString(),
+      }, o);
+      await bills.bulkWrite(list.map(({ key, ...b }) => ({ replaceOne: { filter: { _id: key }, replacement: { ...b, upload_id: insertedId }, upsert: true } })), o);
+      for (const p of pairsOf(decisions)) await pairs.replaceOne({ _id: `${p.a}|${p.b}` }, p, { ...o, upsert: true });
+    }),
+    /** All bills with their lines, with merged places and party names worked out. */
+    loadBills: async () => {
+      const resolve = placeResolver(await pairs.find().toArray());
+      const list = await bills.find({}, { projection: { upload_id: 0 } }).toArray();
+      list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.no - b.no));
+      return nameParties(list.map(({ _id, ...b }) => ({
+        ...b, key: _id, place: resolve(b.place), qty: b.lines.reduce((t, l) => t + l.qty, 0), value: b.lines.reduce((t, l) => t + l.qty * l.rate, 0),
+      })));
+    },
+
+    targets: async () => targetsByMonth(await targets.find().toArray()),
+    saveTargets: (month, total, parties) => transaction(async (o) => {
+      await targets.deleteMany({ month }, o);
+      const rows = targetRows(month, total, parties);
+      if (rows.length) await targets.insertMany(rows, o);
+    }),
+  };
+}
