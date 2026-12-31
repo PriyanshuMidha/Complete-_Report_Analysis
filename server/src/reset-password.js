@@ -1,8 +1,13 @@
 // Usage: npm run reset-password -- admin   (asks for the new password)
 import readline from 'node:readline/promises';
 import { hashPassword } from './auth.js';
+import { ADMIN_PASSWORD } from './config.js';
 import { openStore } from './store.js';
 
+if (ADMIN_PASSWORD) {
+  console.error('The login comes from ADMIN_USERNAME and ADMIN_PASSWORD. Change them there and restart the website.');
+  process.exit(1);
+}
 const name = process.argv[2]?.trim().toLowerCase();
 const { store } = await openStore();
 const user = name && (await store.userByName(name));

@@ -18,6 +18,7 @@ While changing the code, use `npm run dev` and open http://localhost:5173.
 
 - Data is saved in `data/onaira.db`. Copy the `data` folder to keep a backup. To use MongoDB instead, see below.
 - Forgot the password: `npm run reset-password -- admin` (your username) on this computer.
+- The login can come from settings instead: fill in `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` (or in the hosting service's environment variables) and restart. They replace the saved login.
 - Tests: `npm test`.
 - The website is only open on this computer. To put it online, run it behind HTTPS and set `HOST=0.0.0.0` and `SECURE_COOKIES=true`.
 - `BUSINESS_NAME` sets the name printed on PDF reports.

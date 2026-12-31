@@ -50,6 +50,11 @@ export function sqliteStore(file) {
       run('UPDATE users SET password = ? WHERE id = ?', password, id);
       run('DELETE FROM sessions WHERE user_id = ?', id);
     }),
+    /** Changes the owner's username and password, and logs out every device. */
+    setOwner: async (name, password) => transaction(() => {
+      run('UPDATE users SET email = ?, password = ?', name, password);
+      run('DELETE FROM sessions');
+    }),
     addSession: async (token, userId, expires) => {
       run('DELETE FROM sessions WHERE expires < ?', Date.now());
       run('INSERT INTO sessions VALUES (?,?,?)', token, userId, expires);

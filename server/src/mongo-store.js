@@ -31,6 +31,11 @@ export async function mongoStore(uri, dbName) {
       await users.updateOne({ _id: id }, { $set: { password } }, o);
       await sessions.deleteMany({ userId: id }, o);
     }),
+    /** Changes the owner's username and password, and logs out every device. */
+    setOwner: (name, password) => transaction(async (o) => {
+      await users.updateOne({}, { $set: { email: name, password } }, o);
+      await sessions.deleteMany({}, o);
+    }),
     addSession: async (token, userId, expires) => void (await sessions.insertOne({ _id: token, userId, expires: new Date(expires) })),
     sessionUser: async (token) => {
       const s = await sessions.findOne({ _id: token, expires: { $gt: new Date() } });

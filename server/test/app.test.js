@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { createApp } from '../src/app.js';
+import { applyLogin } from '../src/auth.js';
 import { sqliteStore } from '../src/sqlite-store.js';
 import { bill, workbook } from './helpers.js';
 
@@ -74,6 +75,20 @@ for (const [name, open, skip] of [['file store', async () => sqliteStore(':memor
     await store.setPassword(owner.id, owner.password);
     assert.equal((await call('/api/overview')).status, 401, 'changing the password logs everyone out');
     assert.equal((await call('/api/login', { method: 'POST', body: { email: 'A@b.co', password: 'test-pass-1' } })).status, 200);
+  });
+
+  test('the login can come from settings', async () => {
+    const login = async (email, password) => (await call('/api/login', { method: 'POST', body: { email, password } })).status;
+    assert.equal(await applyLogin(store, '', ''), false, 'empty settings change nothing');
+    await assert.rejects(applyLogin(store, 'boss', ''), /Set both/);
+    await assert.rejects(applyLogin(store, 'boss', 'short'), /8 to 200/);
+    assert.equal(await login('a@b.co', 'test-pass-1'), 200);
+    assert.equal(await applyLogin(store, ' Boss ', 'test-pass-4'), true);
+    assert.equal((await call('/api/overview')).status, 401, 'changing the login logs everyone out');
+    assert.equal(await login('a@b.co', 'test-pass-1'), 401);
+    assert.equal(await login('boss', 'test-pass-4'), 200);
+    assert.equal(await applyLogin(store, 'boss', 'test-pass-4'), false);
+    assert.equal((await call('/api/overview')).status, 200, 'a restart keeps people logged in');
   });
 
   test('bad files get a clear message', async () => {

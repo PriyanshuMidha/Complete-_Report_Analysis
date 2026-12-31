@@ -14,6 +14,23 @@ async function verify(password, stored) {
   return timingSafeEqual(await scryptAsync(password, Buffer.from(salt, 'hex'), 64), Buffer.from(hash, 'hex'));
 }
 
+const badUsername = (name) => !/^\S{3,100}$/.test(name) && 'Use a username or email of at least 3 characters, without spaces.';
+const badPassword = (password) => (password.length < 8 || password.length > 200) && 'Use a password of 8 to 200 characters.';
+
+/** Makes the login match ADMIN_USERNAME and ADMIN_PASSWORD. Does nothing when both are empty. Returns true when the login changed. */
+export async function applyLogin(store, username, password) {
+  const name = username.trim().toLowerCase();
+  if (!name && !password) return false;
+  if (!name || !password) throw new Error('Set both ADMIN_USERNAME and ADMIN_PASSWORD, or leave both empty.');
+  const problem = badUsername(name) || badPassword(password);
+  if (problem) throw new Error(`ADMIN_USERNAME or ADMIN_PASSWORD cannot be used. ${problem}`);
+  const user = await store.userByName(name);
+  if (user && (await verify(password, user.password))) return false;
+  const hash = await hashPassword(password);
+  if ((await store.createOwner(name, hash)) === null) await store.setOwner(name, hash);
+  return true;
+}
+
 export function authRoutes(app, store, { secureCookies }) {
   const failures = new Map();
   let dummy;
@@ -37,8 +54,8 @@ export function authRoutes(app, store, { secureCookies }) {
 
   app.post('/api/setup', async (req, res) => {
     const { email, password } = credentials(req.body);
-    if (!/^\S{3,100}$/.test(email)) return res.status(400).json({ error: 'Use a username or email of at least 3 characters, without spaces.' });
-    if (password.length < 8 || password.length > 200) return res.status(400).json({ error: 'Use a password of at least 8 characters.' });
+    const problem = badUsername(email) || badPassword(password);
+    if (problem) return res.status(400).json({ error: problem });
     const id = (await store.hasUsers()) ? null : await store.createOwner(email, await hashPassword(password));
     if (id === null) return res.status(409).json({ error: 'An account already exists. Log in instead.' });
     await start(res, id);
