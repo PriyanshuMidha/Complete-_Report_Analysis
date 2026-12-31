@@ -2,9 +2,9 @@ import '@fontsource/anek-latin/400.css';
 import '@fontsource/anek-latin/500.css';
 import '@fontsource/anek-latin/600.css';
 import './styles.css';
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { GitCompare, LayoutDashboard, LogOut, Shirt, Target, Upload, Users } from 'lucide-react';
 import { api } from './api.js';
 import { Button, DatesProvider } from './ui.jsx';
@@ -22,6 +22,19 @@ const NAV = [
   ['/', 'Overview', LayoutDashboard], ['/parties', 'Parties', Users], ['/compare', 'Compare', GitCompare],
   ['/items', 'Items & places', Shirt], ['/targets', 'Targets', Target], ['/uploads', 'Uploads', Upload],
 ];
+
+/** Active, Slowing and Quiet under Parties. Keeps the search and other filters when switching. */
+function StatusLinks() {
+  const { pathname, search } = useLocation();
+  const here = pathname === '/parties';
+  const params = new URLSearchParams(here ? search : '');
+  const current = here ? params.get('status') : null;
+  params.delete('page');
+  return ['Active', 'Slowing', 'Quiet'].map((s) => {
+    params.set('status', s);
+    return <Link key={s} className={`sub ${s.toLowerCase()}`} aria-current={current === s ? 'page' : undefined} to={`/parties?${params}`}>{s}</Link>;
+  });
+}
 
 function App() {
   const [session, setSession] = useState(null);
@@ -50,7 +63,12 @@ function App() {
         <aside>
           <div className="site-name"><b>Onaira</b><span>Sales analytics</span></div>
           <nav aria-label="Main">
-            {NAV.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/'}><Icon size={18} aria-hidden />{label}</NavLink>)}
+            {NAV.map(([to, label, Icon]) => (
+              <Fragment key={to}>
+                <NavLink to={to} end={to === '/'}><Icon size={18} aria-hidden />{label}</NavLink>
+                {to === '/parties' && <StatusLinks />}
+              </Fragment>
+            ))}
           </nav>
           <button type="button" className="logout" onClick={logout} title={session.user.email}><LogOut size={18} aria-hidden />Log out</button>
         </aside>

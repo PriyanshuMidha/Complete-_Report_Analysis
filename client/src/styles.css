@@ -30,6 +30,8 @@ aside svg { color: var(--muted); flex: none; }
 aside nav a:hover, .logout:hover { background: var(--bg); }
 aside nav a.active { background: var(--brand-soft); color: var(--brand); }
 aside nav a.active svg { color: var(--brand); }
+aside nav a.sub, aside nav a.sub.active { padding: 7px 12px 7px 44px; background: none; color: var(--ink); }
+aside nav a.sub:hover { background: var(--bg); } aside nav a.sub[aria-current] { background: var(--brand-soft); color: var(--brand); }
 .logout { margin-top: auto; }
 main { padding: 32px 32px 40px; width: 100%; max-width: 1360px; }
 
@@ -55,7 +57,7 @@ select { padding: 9px 32px 9px 14px; max-width: 220px; appearance: none; backgro
 .check { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--brand); }
 .text-link { padding: 0; border: 0; background: none; font-weight: 500; color: var(--brand); }
-.text-link:hover, td a:hover, .hbars a:hover, .status-list a:hover { text-decoration: underline; }
+.text-link:hover, td a:hover, .hbars a:hover { text-decoration: underline; }
 
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 24px; min-width: 0; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 20px 14px; }
@@ -125,8 +127,15 @@ i.brand, .fill.brand { background: var(--brand); } i.blue, .fill.blue { backgrou
 .split { display: flex; gap: 2px; height: 16px; } .split i { border-radius: 3px; min-width: 4px; }
 .split .active { background: var(--good); } .split .slowing { background: var(--warn); } .split .quiet { background: var(--bad); }
 .status-list { display: flex; flex-direction: column; gap: 16px; }
-.status-list li { display: grid; grid-template-columns: 1fr auto minmax(28px, auto); align-items: center; gap: 8px; white-space: nowrap; }
-.status-list li > :first-child { justify-self: start; } .status-list a { text-align: right; font-weight: 500; }
+.status-list a { display: grid; grid-template-columns: 1fr auto minmax(28px, auto); align-items: center; gap: 8px; white-space: nowrap; }
+.status-list a > :first-child { justify-self: start; } .status-list b { text-align: right; } .status-list a:hover b { text-decoration: underline; }
+.status-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.status-tabs button { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-weight: 500; }
+.status-tabs button b { color: var(--muted); font-weight: 400; } .status-tabs button:hover { border-color: var(--muted); }
+.status-tabs [aria-pressed=true], .status-tabs [aria-pressed=true] b { color: var(--brand); } .status-tabs [aria-pressed=true] { background: var(--brand-soft); border-color: var(--brand); }
+.status-tabs .active::before, .status-tabs .slowing::before, .status-tabs .quiet::before, .sub::before { content: ''; width: 8px; height: 8px; border-radius: 4px; background: var(--good); }
+.status-tabs .slowing::before, .sub.slowing::before { background: var(--warn); } .status-tabs .quiet::before, .sub.quiet::before { background: var(--bad); }
+.status-tabs .muted { margin-left: 8px; }
 .calls li { border-bottom: 1px solid var(--line); } .calls a { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; } .calls a:hover b { color: var(--brand); }
 .calls span { display: flex; flex-direction: column; min-width: 0; } .calls small { font-size: 12px; line-height: 16px; } .calls .num { flex: none; }
 .facts { display: flex; flex-direction: column; gap: 16px; } .facts li { display: flex; flex-direction: column; gap: 2px; }
@@ -172,7 +181,7 @@ i.brand, .fill.brand { background: var(--brand); } i.blue, .fill.blue { backgrou
   .shell { display: block; } .report { grid-template-columns: minmax(0, 1fr); }
   aside { position: static; height: auto; padding: 16px 16px 8px; border-right: 0; border-bottom: 1px solid var(--line); }
   .site-name { padding: 0 4px 8px; } aside nav { flex-direction: row; overflow-x: auto; }
-  aside nav a { padding: 10px; gap: 8px; } .logout { position: absolute; top: 12px; right: 8px; margin: 0; }
+  aside nav a { padding: 10px; gap: 8px; } aside nav a.sub { display: none; } .logout { position: absolute; top: 12px; right: 8px; margin: 0; }
   main { padding: 20px 16px 32px; } h1 { font-size: 24px; line-height: 30px; } .card { padding: 18px; }
   .stats { grid-template-columns: 1fr 1fr; } .stats > div { padding: 14px 16px; } .stats dd { font-size: 20px; line-height: 26px; }
   .target { flex-wrap: wrap; gap: 12px; } .target > div:first-child { flex-basis: 100%; }

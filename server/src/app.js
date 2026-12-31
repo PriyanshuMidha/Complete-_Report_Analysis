@@ -93,10 +93,13 @@ export function createApp(store, { secureCookies = false, clientDir } = {}) {
     const { q = '', place = '', status = '', min = '', max = '' } = req.query;
     const table = A.partyTable(A.select(await all(), filterOf(req.query)));
     const find = String(q).trim().toLowerCase();
-    const rows = table.filter((p) =>
-      (!find || [p.name, p.place, p.gst].some((s) => s.toLowerCase().includes(find))) && (!place || p.place === place) && (!status || p.status === status)
+    const found = table.filter((p) =>
+      (!find || [p.name, p.place, p.gst].some((s) => s.toLowerCase().includes(find))) && (!place || p.place === place)
       && (!min || p.sales >= Number(min)) && (!max || p.sales < Number(max)));
-    res.json({ total: table.length, places: [...new Set(table.map((p) => p.place).filter(Boolean))].sort(), rows });
+    const counts = { All: found.length, Active: 0, Slowing: 0, Quiet: 0 };
+    for (const p of found) counts[p.status] += 1;
+    const rows = status ? found.filter((p) => p.status === status) : found;
+    res.json({ total: table.length, places: [...new Set(table.map((p) => p.place).filter(Boolean))].sort(), counts, rows });
   });
 
   app.get('/api/party', async (req, res) => {

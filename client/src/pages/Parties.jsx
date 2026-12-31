@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { downloadCsv, query, useApi } from '../api.js';
 import { day, inr, num, pct, title } from '../format.js';
-import { Button, DateFilter, Header, Loaded, Table, Tag, partyUrl, useDates } from '../ui.jsx';
+import { Button, DateFilter, Header, Loaded, Table, Tag, STATUS_RULE, partyUrl, useDates } from '../ui.jsx';
 
 const PAGE = 20;
 const SALES = [['', 'Any sales'], ['500000-', '₹5 lakh and above'], ['200000-500000', '₹2 lakh to ₹5 lakh'], ['50000-200000', '₹50,000 to ₹2 lakh'], ['-50000', 'Under ₹50,000']];
@@ -52,11 +52,18 @@ export default function Parties() {
       <Loaded state={state}>
         {(d) => (
           <>
+            <div className="status-tabs" role="group" aria-label="Status">
+              {['', 'Active', 'Slowing', 'Quiet'].map((s) => (
+                <button key={s} type="button" className={s.toLowerCase()} aria-pressed={get('status') === s} title={s ? STATUS_RULE[s] : undefined} onClick={() => set('status', s)}>
+                  {s || 'All'}<b>{num(d.counts[s || 'All'])}</b>
+                </button>
+              ))}
+              {get('status') && <span className="muted">Last bill {STATUS_RULE[get('status')]?.toLowerCase()} ago</span>}
+            </div>
             <div className="filters">
               <label className="search"><Search size={16} aria-hidden /><span className="hidden">Search</span><input type="search" placeholder="Search party, place or GST number" value={get('q')} onChange={(e) => set('q', e.target.value)} /></label>
               <DateFilter />
               <select aria-label="Place" value={get('place')} onChange={(e) => set('place', e.target.value)}><option value="">All places</option>{d.places.map((p) => <option key={p} value={p}>{title(p)}</option>)}</select>
-              <select aria-label="Status" value={get('status')} onChange={(e) => set('status', e.target.value)}><option value="">Any status</option>{['Active', 'Slowing', 'Quiet'].map((s) => <option key={s}>{s}</option>)}</select>
               <select aria-label="Sales" value={get('sales')} onChange={(e) => set('sales', e.target.value)}>{SALES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
             </div>
             <section className="panel">

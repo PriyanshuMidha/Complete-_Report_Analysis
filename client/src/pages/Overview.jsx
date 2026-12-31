@@ -2,9 +2,7 @@ import { Link } from 'react-router-dom';
 import { downloadCsv, query, useApi } from '../api.js';
 import { Bars, Columns, Meter } from '../charts.jsx';
 import { day, inr, lakh, monthLong, num, pct, short, title } from '../format.js';
-import { Button, Card, DateFilter, Header, Loaded, Stats, Tag, partyUrl, period, useDates } from '../ui.jsx';
-
-const RULE = { Active: 'Up to 30 days', Slowing: '31 to 45 days', Quiet: 'Over 45 days' };
+import { Button, Card, DateFilter, Header, Loaded, Stats, STATUS_RULE, Tag, partyUrl, period, useDates } from '../ui.jsx';
 
 export default function Overview() {
   const { filter } = useDates();
@@ -41,7 +39,7 @@ function Content({ totals: t, weeks, status, top, quiet, target, asOf }) {
         <Card title="Are parties still buying?" sub={`Days since last bill, counted from ${day(asOf)}`}>
           <div className="split" aria-hidden>{status.map((s) => s.parties > 0 && <i key={s.name} className={s.name.toLowerCase()} style={{ flexGrow: s.parties }} />)}</div>
           <ul className="status-list">
-            {status.map((s) => <li key={s.name}><Tag status={s.name} /><span className="muted">{RULE[s.name]}</span><Link to={`/parties?status=${s.name}`}>{num(s.parties)}</Link></li>)}
+            {status.map((s) => <li key={s.name}><Link to={`/parties?status=${s.name}`}><Tag status={s.name} /><span className="muted">{STATUS_RULE[s.name]}</span><b>{num(s.parties)}</b></Link></li>)}
           </ul>
           {quietGroup.parties > 0 && <p>Quiet parties bought {short(quietGroup.sales)} in this period, {pct(quietGroup.sales / t.sales)} of all sales.</p>}
         </Card>

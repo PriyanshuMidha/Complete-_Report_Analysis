@@ -120,6 +120,16 @@ for (const [name, open, skip] of [['file store', async () => sqliteStore(':memor
     assert.equal((await call('/api/overview?to=2027-03-31')).data.totals.bills, 5);
   });
 
+  test('status filter works with search, and counts cover every status', async () => {
+    const all = (await call('/api/parties')).data;
+    assert.equal(all.counts.All, all.rows.length);
+    assert.equal(all.counts.Active + all.counts.Slowing + all.counts.Quiet, all.counts.All);
+    const quiet = (await call('/api/parties?status=Quiet&q=asha')).data;
+    assert.deepEqual(quiet.rows.map((p) => p.name), ['ASHA']);
+    assert.deepEqual(quiet.counts, { All: 1, Active: 0, Slowing: 0, Quiet: 1 });
+    assert.equal((await call('/api/parties?status=Active&q=asha')).data.rows.length, 0);
+  });
+
   test('back-to-back days are one order', async () => {
     const { data } = await call('/api/party?name=ASHA');
     assert.equal(data.pattern.orders, 2);

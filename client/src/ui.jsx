@@ -7,6 +7,7 @@ export const Button = ({ primary, to, ...p }) => {
   const className = `button${primary ? ' primary' : ''}`;
   return to ? <Link className={className} to={to} {...p} /> : <button type="button" className={className} {...p} />;
 };
+export const STATUS_RULE = { Active: 'Up to 30 days', Slowing: '31 to 45 days', Quiet: 'Over 45 days' };
 export const Tag = ({ status }) => <span className={`tag ${status.toLowerCase()}`}>{status}</span>;
 
 export const Header = ({ title, sub, tag, children }) => (
